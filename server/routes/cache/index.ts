@@ -39,6 +39,7 @@ function streamFile(filePath: string, res: Response): void {
     stream.on('error', () => {
         if (!res.headersSent) {
             res.removeHeader('Cache-Control');
+            res.removeHeader('Content-Type');
             res.status(404).json({ error: 'Image not found' });
         } else {
             res.destroy();
