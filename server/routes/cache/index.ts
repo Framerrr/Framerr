@@ -29,6 +29,24 @@ import { toPluginInstance } from '../../integrations/utils';
 
 const router = Router();
 
+/**
+ * Stream a cached file to the response. The file can be evicted (LRU cleanup) between
+ * the existence check and the read; an unhandled 'error' on the read stream would
+ * crash the process, so answer 404 instead.
+ */
+function streamFile(filePath: string, res: Response): void {
+    const stream = fs.createReadStream(filePath);
+    stream.on('error', () => {
+        if (!res.headersSent) {
+            res.removeHeader('Cache-Control');
+            res.status(404).json({ error: 'Image not found' });
+        } else {
+            res.destroy();
+        }
+    });
+    stream.pipe(res);
+}
+
 // Use DATA_DIR from environment or default to server/data
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '../../data');
 const CACHE_DIR = path.join(DATA_DIR, 'cache', 'images');
@@ -61,8 +79,7 @@ router.get('/images/:filename', (req: Request, res: Response): void => {
     res.setHeader('Content-Type', 'image/jpeg');
 
     // Stream the file
-    const stream = fs.createReadStream(filePath);
-    stream.pipe(res);
+    streamFile(filePath, res);
 });
 
 /**
@@ -104,8 +121,7 @@ router.get('/library/:integrationId/:filename', async (req: Request, res: Respon
 
                 res.setHeader('Cache-Control', 'public, max-age=86400');
                 res.setHeader('Content-Type', 'image/jpeg');
-                const stream = fs.createReadStream(largeFilePath);
-                stream.pipe(res);
+                streamFile(largeFilePath, res);
                 return;
             }
 
@@ -168,8 +184,7 @@ router.get('/library/:integrationId/:filename', async (req: Request, res: Respon
 
             res.setHeader('Cache-Control', 'public, max-age=86400');
             res.setHeader('Content-Type', 'image/jpeg');
-            const stream = fs.createReadStream(filePath);
-            stream.pipe(res);
+            streamFile(filePath, res);
             return;
         } catch (error) {
             res.status(500).json({ error: 'Internal server error' });
@@ -191,8 +206,7 @@ router.get('/library/:integrationId/:filename', async (req: Request, res: Respon
     res.setHeader('Content-Type', 'image/jpeg');
 
     // Stream the file
-    const stream = fs.createReadStream(filePath);
-    stream.pipe(res);
+    streamFile(filePath, res);
 });
 
 export default router;
